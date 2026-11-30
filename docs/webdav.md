@@ -9,6 +9,7 @@
 | `nc_webdav_view_image` | Show an image to a vision model as an image, scaled to a useful size |
 | `nc_webdav_write_file` | Create or update files in NextCloud |
 | `nc_webdav_edit_file` | Change part of a plain UTF-8 text file by exact text replacement, without resending the whole file |
+| `nc_webdav_grep_file` | Find a literal string in one plain UTF-8 text file; returns line/column positions with a little context, and says whether the scan was complete |
 | `nc_webdav_create_directory` | Create new directories |
 | `nc_webdav_delete_resource` | Delete files or directories |
 | `nc_webdav_move_resource` | Move or rename files and directories |
