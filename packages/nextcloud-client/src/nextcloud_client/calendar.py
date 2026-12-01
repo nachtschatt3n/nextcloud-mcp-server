@@ -664,11 +664,13 @@ class CalendarClient:
     def _get_calendar_url(self, calendar_name: str) -> str:
         """Get the full URL for a calendar.
 
-        Names arrive decoded or percent-encoded (as they appear in hrefs), so
-        normalise to decoded before encoding once. Nextcloud calendar URIs never
-        contain a literal ``%``, so the ``unquote`` is lossless in practice.
+        ``calendar_name`` is the decoded URI segment exactly as ``list_calendars``
+        hands it out, so it is encoded once and never decoded again. Decoding a
+        second time corrupts any calendar whose URI contains a literal ``%``
+        (e.g. one imported by the integration_google app), addressing a
+        collection that does not exist.
         """
-        return encode_dav_url(f"{self._calendar_home_url}{unquote(calendar_name)}/")
+        return encode_dav_url(f"{self._calendar_home_url}{calendar_name}/")
 
     def _get_calendar(self, calendar_name: str) -> AsyncCalendar:
         """Get an AsyncCalendar object for the given calendar name."""

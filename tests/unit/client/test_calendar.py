@@ -266,28 +266,62 @@ def test_a_calendar_name_containing_a_hash_is_not_truncated():
     )
 
 
-#: Calendar names as Nextcloud shows them. A literal ``%`` never occurs in a
-#: calendar URI (see ``_get_calendar_url``), and ``/`` would be a path.
+#: Calendar names as ``list_calendars`` returns them (the decoded URI segment).
+#: ``/`` would be a path; a literal ``%`` IS allowed (integration_google imports).
 _calendar_names = st.text(
-    st.characters(codec="utf-8", exclude_characters="%/"), min_size=1, max_size=20
+    st.characters(codec="utf-8", exclude_characters="/"), min_size=1, max_size=20
 )
 
 
 @given(_calendar_names)
 @example("personal_shared_by_Ada Lovelace")
 @example("Müller")
-def test_a_percent_encoded_calendar_name_is_not_encoded_twice(decoded):
-    """Names are passed as they appear in hrefs; ``%20`` must not become ``%2520``,
-    which silently REPORTs an empty calendar instead of failing."""
+@example("My+Calendar+%28Google+Calendar+import%29")
+def test_a_calendar_name_is_encoded_exactly_once(decoded):
+    """The name is the decoded URI segment: the URL must decode back to it
+    unchanged, whatever characters (including a literal ``%``) it contains."""
     from nextcloud_client.calendar import CalendarClient
 
     client = CalendarClient("https://cloud.example.org", "alice")
     home = "https://cloud.example.org/remote.php/dav/calendars/alice/"
 
     url = client._get_calendar_url(decoded)
-    assert client._get_calendar_url(quote(decoded, safe="")) == url
     assert unquote(url) == f"{home}{decoded}/"
-    assert "%25" not in url
+
+
+async def test_a_calendar_with_a_literal_percent_round_trips_to_its_stored_href(mocker):
+    """list_calendars -> _get_calendar_url must address the stored collection.
+
+    Regression for a double decode: a URI containing a literal ``%`` (href
+    ``%2528``) was decoded once by list_calendars and again by
+    _get_calendar_url, producing a URL for a collection that does not exist.
+    """
+    stored_href = (
+        "/remote.php/dav/calendars/alice/My+Calendar+%2528Google+Calendar+import%2529/"
+    )
+    xml = f"""<?xml version="1.0" encoding="utf-8"?>
+<d:multistatus xmlns:d="DAV:" xmlns:c="urn:ietf:params:xml:ns:caldav">
+  <d:response>
+    <d:href>{stored_href}</d:href>
+    <d:propstat><d:prop>
+      <d:displayname>Imported</d:displayname>
+      <d:resourcetype><d:collection/><c:calendar/></d:resourcetype>
+    </d:prop><d:status>HTTP/1.1 200 OK</d:status></d:propstat>
+  </d:response>
+</d:multistatus>"""
+    client, _ = _calendar_client_with_propfind(mocker, xml)
+
+    calendars = await client.list_calendars()
+
+    assert [c["name"] for c in calendars] == [
+        "My+Calendar+%28Google+Calendar+import%29"
+    ]
+    client._calendar_home_url = "https://cloud.example.org/remote.php/dav/calendars/alice/"
+    url = client._get_calendar_url(calendars[0]["name"])
+    # "+" may travel as "+" or "%2B" (the server reads both as a literal plus), so
+    # compare the once-decoded paths: they must name the same stored collection.
+    assert unquote(url) == f"https://cloud.example.org{unquote(stored_href)}"
+    assert url.endswith("%2528Google%2BCalendar%2Bimport%2529/")
 
 
 async def test_event_objects_from_a_report_keep_a_hash_in_their_href(mocker):
